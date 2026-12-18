@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <!-- Luma stylesheet: the Hyvä styles are in the templates and view/frontend/tailwind/module.css -->
+        <remove src="Mage2Expert_RequestQuote::css/request-quote.css"/>
+    </head>
+    <body>
+        <!-- Hyvä has no header-wrapper: show the mini quote with the other header icons -->
+        <move element="m2e.rq.miniquote" destination="header-content.additional"/>
+    </body>
+</page>

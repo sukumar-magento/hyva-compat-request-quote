@@ -1,0 +1,60 @@
+@source "../templates";
+@source "../layout";
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Mage2Expert Request A Quote on Hyvä
+ */
+.m2e-rq-status {
+    @apply inline-block px-2 py-0.5 rounded-full text-xs font-semibold;
+    background: #eee;
+    color: #333;
+}
+
+.m2e-rq-status-1 {
+    background: #fff4d6;
+    color: #8a5a00;
+}
+
+.m2e-rq-status-2 {
+    background: #e1f5e3;
+    color: #1f6b2b;
+}
+
+.m2e-rq-status-3,
+.m2e-rq-status-4 {
+    background: #fde2e1;
+    color: #a1281e;
+}
+
+.m2e-rq-status-5 {
+    background: #e2edfb;
+    color: #1c4f8f;
+}
+
+/* Hide Price: "Get a Quote" link printed by the base module in place of the price */
+.m2e-rq-hidden-price {
+    @apply my-1.5;
+}
+
+.m2e-rq-hide-price-link.action {
+    @apply btn btn-secondary text-sm;
+}
+
+.m2e-rq-hide-price-link img {
+    max-width: 160px;
+    height: auto;
+}
+
+.m2e-rq-dialog::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
+
+body.m2e-rq-loading {
+    cursor: progress;
+}
+
+body.m2e-rq-loading .m2e-rq-add-to-quote,
+body.m2e-rq-loading .m2e-rq-list-btn {
+    @apply opacity-60 pointer-events-none;
+}

@@ -1,0 +1,123 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * One quote custom field on the Hyvä quote cart (same names as the base template; validation as HTML attributes)
+ */
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Mage2Expert\RequestQuote\Model\Field;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var Field $field */
+$field = $block->getData('field');
+$value = $block->getData('value');
+$code = (string)$field->getData('code');
+$type = (string)$field->getData('input_type');
+$required = (int)$field->getData('is_required') === 1;
+$label = $field->getStoreLabel((int)$block->getData('store_id') ?: null);
+if ($value === null && $type !== 'file') {
+    $value = (string)$field->getData('default_value');
+}
+$id = 'm2e-rq-field-' . $code;
+$name = 'fields[' . $code . ']';
+$requiredClass = $required ? ' m2e-rq-submit-required' : '';
+$inputType = 'text';
+$pattern = '';
+switch ((string)$field->getData('validation')) {
+    case 'email':
+        $inputType = 'email';
+        break;
+    case 'url':
+        $inputType = 'url';
+        break;
+    case 'numeric':
+        $pattern = '-?[0-9]*[.,]?[0-9]+';
+        break;
+    case 'alpha':
+        $pattern = '[A-Za-z]+';
+        break;
+    case 'alphanumeric':
+        $pattern = '[A-Za-z0-9 ]+';
+        break;
+}
+$patternAttr = $pattern !== '' ? ' pattern="' . $escaper->escapeHtmlAttr($pattern) . '"' : '';
+$fileName = $type === 'file' && $value ? preg_replace('#^.*/#', '', (string)$value) : '';
+$fileNote = __(
+    'Allowed: %1. Max %2 MB.',
+    implode(', ', $field->getAllowedExtensions()),
+    (float)$field->getData('max_file_size') ?: 2
+);
+$wide = in_array($type, ['textarea', 'multiselect'], true);
+?>
+<div class="field m2e-rq-field m2e-rq-field-<?= $escaper->escapeHtmlAttr($type) ?><?= $required ? ' required' : '' ?>
+    <?= $wide ? 'sm:col-span-2' : '' ?>">
+    <label class="block mb-1 text-sm font-semibold" for="<?= $escaper->escapeHtmlAttr($id) ?>">
+        <?= $escaper->escapeHtml($label) ?></label>
+    <?php switch ($type):
+        case 'textarea':
+            ?>
+            <textarea id="<?= $escaper->escapeHtmlAttr($id) ?>" name="<?= $escaper->escapeHtmlAttr($name) ?>" rows="3"
+                      class="form-textarea w-full<?= /* @noEscape */ $requiredClass ?>"
+            ><?= $escaper->escapeHtml($value) ?></textarea>
+            <?php
+            break;
+        case 'date':
+            ?>
+            <input type="date" id="<?= $escaper->escapeHtmlAttr($id) ?>" name="<?= $escaper->escapeHtmlAttr($name) ?>"
+                   class="form-input w-full<?= /* @noEscape */ $requiredClass ?>"
+                   value="<?= $escaper->escapeHtmlAttr($value) ?>"/>
+            <?php
+            break;
+        case 'select':
+        case 'boolean':
+            ?>
+            <select id="<?= $escaper->escapeHtmlAttr($id) ?>" name="<?= $escaper->escapeHtmlAttr($name) ?>"
+                    class="form-select w-full<?= /* @noEscape */ $requiredClass ?>">
+                <option value=""><?= $escaper->escapeHtml(__('-- Please Select --')) ?></option>
+                <?php foreach ($field->getOptionsArray() as $option): ?>
+                    <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
+                        <?= (string)$value === (string)$option['value'] ? 'selected' : '' ?>>
+                        <?= $escaper->escapeHtml($option['label']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <?php
+            break;
+        case 'multiselect':
+            $selected = $value === null || $value === '' ? [] : explode(',', (string)$value);
+            ?>
+            <select id="<?= $escaper->escapeHtmlAttr($id) ?>" name="<?= $escaper->escapeHtmlAttr($name) ?>[]"
+                    multiple="multiple" class="form-multiselect w-full<?= /* @noEscape */ $requiredClass ?>">
+                <?php foreach ($field->getOptionsArray() as $option): ?>
+                    <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
+                        <?= in_array((string)$option['value'], $selected, true) ? 'selected' : '' ?>>
+                        <?= $escaper->escapeHtml($option['label']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <?php
+            break;
+        case 'file':
+            ?>
+            <?php if ($value): ?>
+                <div class="mb-1 text-sm m2e-rq-file-current">
+                    <?= $escaper->escapeHtml(__('Uploaded: %1', $fileName)) ?></div>
+            <?php endif; ?>
+            <input type="file" id="<?= $escaper->escapeHtmlAttr($id) ?>" name="<?= $escaper->escapeHtmlAttr($name) ?>"
+                   class="block w-full text-sm<?= $value ? '' : /* @noEscape */ $requiredClass ?>"
+                   accept="<?= $escaper->escapeHtmlAttr('.' . implode(',.', $field->getAllowedExtensions())) ?>"/>
+            <div class="mt-1 text-xs text-gray-600"><?= $escaper->escapeHtml($fileNote) ?></div>
+            <?php
+            break;
+        default:
+            ?>
+            <input type="<?= /* @noEscape */ $inputType ?>" id="<?= $escaper->escapeHtmlAttr($id) ?>"
+                   name="<?= $escaper->escapeHtmlAttr($name) ?>"
+                   class="form-input w-full<?= /* @noEscape */ $requiredClass ?>"
+                   value="<?= $escaper->escapeHtmlAttr($value) ?>"<?= /* @noEscape */ $patternAttr ?>/>
+    <?php endswitch; ?>
+</div>

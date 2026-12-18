@@ -1,0 +1,27 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * "Request a Quote for These Products" under Proceed to Checkout on the Hyvä cart
+ */
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Mage2Expert\RequestQuote\ViewModel\AddToQuote;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var AddToQuote $viewModel */
+$viewModel = $block->getData('view_model');
+if (!$viewModel->isCartButtonVisible()) {
+    return;
+}
+$postData = json_encode(['action' => $viewModel->getUrl('cart/fromcart'), 'data' => []]);
+?>
+<div class="mt-3 text-center m2e-rq-cart-move">
+    <button type="button" class="btn btn-secondary w-full justify-center m2e-rq-move-to-quote"
+            data-m2e-rq-post="<?= $escaper->escapeHtmlAttr($postData) ?>">
+        <?= $escaper->escapeHtml(__('Request a Quote for These Products')) ?>
+    </button>
+</div>

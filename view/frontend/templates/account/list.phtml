@@ -1,0 +1,113 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * My Quotes on Hyvä (same form and actions as the base template)
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\Escaper;
+use Mage2Expert\RequestQuote\Block\Account\QuoteList;
+
+/** @var QuoteList $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+$quotes = $block->getQuotes();
+$merge = $block->isMergeAllowed();
+?>
+<?php if (!$quotes->getSize()): ?>
+    <div class="message info empty"><?= $escaper->escapeHtml(__('You have not requested any quotes yet.')) ?></div>
+<?php else: ?>
+    <form method="post" action="<?= $escaper->escapeUrl($block->getQuoteUrl('account/movetocart')) ?>"
+          class="m2e-rq-list-form">
+        <?= $block->getBlockHtml('formkey') ?>
+        <div class="card overflow-x-auto m2e-rq-quotes">
+            <table class="w-full text-left" id="m2e-rq-quotes-table">
+                <caption class="sr-only"><?= $escaper->escapeHtml(__('My Quotes')) ?></caption>
+                <thead class="text-sm">
+                <tr>
+                    <?php if ($merge): ?>
+                        <th scope="col" class="p-2"><span class="sr-only"><?= $escaper->escapeHtml(__('Select')) ?></span>
+                        </th>
+                    <?php endif; ?>
+                    <th scope="col" class="p-2"><?= $escaper->escapeHtml(__('Quote #')) ?></th>
+                    <th scope="col" class="p-2"><?= $escaper->escapeHtml(__('Date')) ?></th>
+                    <th scope="col" class="p-2"><?= $escaper->escapeHtml(__('Quote Total')) ?></th>
+                    <th scope="col" class="p-2"><?= $escaper->escapeHtml(__('Status')) ?></th>
+                    <th scope="col" class="p-2"><?= $escaper->escapeHtml(__('Expiry Date')) ?></th>
+                    <th scope="col" class="p-2"><?= $escaper->escapeHtml(__('Action')) ?></th>
+                </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($quotes as $i => $quote): ?>
+                    <?php
+                    $canMove = $block->canMoveToCart($quote);
+                    $number = $quote->getData('increment_id');
+                    $date = $block->formatQuoteDate($quote->getData('submitted_at') ?: $quote->getData('created_at'));
+                    $viewUrl = $block->getQuoteUrl('account/view', ['quote_id' => $quote->getId()]);
+                    $moveData = json_encode([
+                        'action' => $block->getQuoteUrl('account/movetocart'),
+                        'data' => ['quote_id' => (int)$quote->getId()],
+                    ]);
+                    ?>
+                    <tr class="align-top even:bg-container-darker">
+                        <?php if ($merge): ?>
+                            <td class="p-2">
+                                <input type="checkbox" name="quote_ids[]" value="<?= (int)$quote->getId() ?>"
+                                       class="m2e-rq-select"
+                                       aria-label="<?= $escaper->escapeHtmlAttr(__('Select quote %1', $number)) ?>"
+                                    <?= $canMove ? '' : 'disabled' ?>/>
+                            </td>
+                        <?php endif; ?>
+                        <td class="p-2"><?= $escaper->escapeHtml($number) ?></td>
+                        <td class="p-2 whitespace-nowrap"><?= $escaper->escapeHtml($date) ?></td>
+                        <td class="p-2 whitespace-nowrap"><?= $escaper->escapeHtml($block->formatTotal($quote)) ?></td>
+                        <td class="p-2">
+                            <span class="m2e-rq-status m2e-rq-status-<?= (int)$quote->getData('status') ?>">
+                                <?= $escaper->escapeHtml($block->getStatusLabel($quote)) ?></span>
+                        </td>
+                        <td class="p-2 whitespace-nowrap">
+                            <?= $escaper->escapeHtml($block->formatQuoteDate($quote->getData('expired_date'))) ?></td>
+                        <td class="p-2">
+                            <div class="flex flex-wrap gap-x-3 gap-y-1">
+                                <a href="<?= $escaper->escapeUrl($viewUrl) ?>" class="underline">
+                                    <?= $escaper->escapeHtml(__('View')) ?></a>
+                                <?php if ($canMove): ?>
+                                    <a href="#" class="underline m2e-rq-move"
+                                       data-m2e-rq-post="<?= $escaper->escapeHtmlAttr($moveData) ?>">
+                                        <?= $escaper->escapeHtml(__('Move to Cart')) ?></a>
+                                <?php endif; ?>
+                            </div>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php if ($merge): ?>
+            <div class="flex flex-wrap gap-3 mt-4 m2e-rq-merge-actions">
+                <button type="submit" class="btn btn-primary m2e-rq-merge-cart" disabled>
+                    <?= $escaper->escapeHtml(__('Move Selected to Cart')) ?></button>
+                <button type="submit" class="btn m2e-rq-merge-checkout" name="checkout" value="1" disabled>
+                    <?= $escaper->escapeHtml(__('Move Selected to Checkout')) ?></button>
+            </div>
+            <script>
+                (() => {
+                    const form = document.querySelector('.m2e-rq-list-form');
+                    const refresh = () => {
+                        const any = form.querySelectorAll('.m2e-rq-select:checked').length > 0;
+                        form.querySelectorAll('.m2e-rq-merge-cart, .m2e-rq-merge-checkout')
+                            .forEach((button) => button.disabled = !any);
+                    };
+                    form.addEventListener('change', (event) => event.target.matches('.m2e-rq-select') && refresh());
+                    refresh();
+                })();
+            </script>
+            <?php $hyvaCsp->registerInlineScript() ?>
+        <?php endif; ?>
+    </form>
+    <?php if ($block->getChildHtml('pager')): ?>
+        <div class="mt-4"><?= $block->getChildHtml('pager') ?></div>
+    <?php endif; ?>
+<?php endif; ?>

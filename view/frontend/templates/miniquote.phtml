@@ -1,0 +1,177 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Mini quote in the Hyvä header: icon with item count and a dropdown with the quote items
+ * (data from the base module's "m2e-quote" customer section)
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\Model\ViewModelRegistry;
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Hyva\Theme\ViewModel\LucideIcons;
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Mage2Expert\RequestQuote\ViewModel\AddToQuote;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+/** @var ViewModelRegistry $viewModels */
+/** @var AddToQuote $viewModel */
+$viewModel = $block->getData('view_model');
+if (!$viewModel->isMiniQuoteEnabled()) {
+    return;
+}
+$lucideIcons = $viewModels->require(LucideIcons::class);
+$cartUrl = $viewModel->getUrl('cart');
+?>
+<div class="relative m2e-rq-mini" x-data="initM2eRqMiniQuote" x-show="enabled"
+     @private-content-loaded.window="receive($event.detail.data)"
+     @keydown.escape="close()" @click.outside="close()">
+    <a href="<?= $escaper->escapeUrl($cartUrl) ?>"
+       class="relative inline-flex btn bg-transparent border-transparent p-1 m2e-rq-mini-toggle"
+       aria-haspopup="true" :aria-expanded="open ? 'true' : 'false'"
+       aria-label="<?= $escaper->escapeHtmlAttr(__('My Quote')) ?>"
+       title="<?= $escaper->escapeHtmlAttr(__('My Quote')) ?>"
+       @click.prevent="toggle()">
+        <?= $lucideIcons->clipboardListHtml('md:h-6 md:w-6', 28, 28, ['aria-hidden' => 'true']) ?>
+        <span x-text="count" x-show="count" x-cloak
+              class="absolute -top-1.5 -right-1.5 px-2 py-1 rounded-full bg-primary text-on-primary text-xs
+                  font-semibold leading-none text-center tabular-nums"
+              aria-hidden="true"></span>
+    </a>
+    <div x-show="open" x-cloak x-transition.opacity
+         class="absolute right-0 z-30 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] p-4 bg-white border border-container
+             rounded-lg shadow-lg text-left m2e-rq-mini-dropdown"
+         role="dialog" aria-label="<?= $escaper->escapeHtmlAttr(__('My Quote')) ?>">
+        <template x-if="!count">
+            <p class="py-4 text-center"><?= $escaper->escapeHtml(__('You have no items in your quote.')) ?></p>
+        </template>
+        <template x-if="count">
+            <div>
+                <div class="flex items-center justify-between gap-2 pb-3 border-b border-container">
+                    <span class="font-semibold">
+                        <span x-text="count"></span>
+                        <span x-text="count === 1
+                            ? '<?= $escaper->escapeJs(__('Item in Quote')) ?>'
+                            : '<?= $escaper->escapeJs(__('Items in Quote')) ?>'"></span>
+                    </span>
+                    <template x-if="subtotal">
+                        <span class="text-sm">
+                            <?= $escaper->escapeHtml(__('Quote Subtotal')) ?>:
+                            <strong x-text="subtotal"></strong>
+                        </span>
+                    </template>
+                </div>
+                <ul class="overflow-y-auto max-h-80 divide-y divide-container m2e-rq-mini-items">
+                    <template x-for="item in items" :key="item.item_id">
+                        <li class="flex gap-3 py-3">
+                            <a :href="item.url || null" class="shrink-0">
+                                <img :src="item.image" :alt="item.name" width="64" height="64" loading="lazy"
+                                     class="w-16 h-16 object-contain"/>
+                            </a>
+                            <div class="flex-1 min-w-0">
+                                <a :href="item.url || null" class="block font-semibold leading-snug break-words"
+                                   x-text="item.name"></a>
+                                <template x-if="item.options && item.options.length">
+                                    <dl class="mt-1 text-xs text-gray-600">
+                                        <template x-for="option in item.options">
+                                            <div class="flex gap-1">
+                                                <dt class="font-semibold" x-text="option.label + ':'"></dt>
+                                                <dd x-text="option.value"></dd>
+                                            </div>
+                                        </template>
+                                    </dl>
+                                </template>
+                                <div class="mt-1 text-sm" x-text="item.price"></div>
+                                <div class="flex flex-wrap items-center gap-2 mt-2">
+                                    <label class="sr-only" :for="'m2e-rq-mini-qty-' + item.item_id">
+                                        <?= $escaper->escapeHtml(__('Qty')) ?>
+                                    </label>
+                                    <input type="number" min="1" class="form-input w-16 px-2 py-1 text-center"
+                                           :id="'m2e-rq-mini-qty-' + item.item_id" :value="item.qty"
+                                           @input="qty[item.item_id] = $event.target.value"
+                                           @keydown.enter.prevent="update(item)"/>
+                                    <button type="button" class="btn btn-primary px-3 py-1 text-sm"
+                                            x-show="qty[item.item_id] && Number(qty[item.item_id]) > 0
+                                                && String(qty[item.item_id]) !== String(item.qty)"
+                                            @click="update(item)">
+                                        <?= $escaper->escapeHtml(__('Update')) ?>
+                                    </button>
+                                    <span class="flex-1"></span>
+                                    <template x-if="item.configure_url">
+                                        <a :href="item.configure_url" class="p-1 text-gray-600 hover:text-black"
+                                           title="<?= $escaper->escapeHtmlAttr(__('Edit item')) ?>">
+                                            <?= $lucideIcons->pencilHtml('', 18, 18, ['aria-hidden' => 'true']) ?>
+                                            <span class="sr-only"><?= $escaper->escapeHtml(__('Edit')) ?></span>
+                                        </a>
+                                    </template>
+                                    <button type="button" class="p-1 text-gray-600 hover:text-black"
+                                            title="<?= $escaper->escapeHtmlAttr(__('Remove item')) ?>"
+                                            @click="remove(item)">
+                                        <?= $lucideIcons->trash2Html('', 18, 18, ['aria-hidden' => 'true']) ?>
+                                        <span class="sr-only"><?= $escaper->escapeHtml(__('Remove')) ?></span>
+                                    </button>
+                                </div>
+                            </div>
+                        </li>
+                    </template>
+                </ul>
+                <a :href="cartUrl" class="btn btn-primary w-full justify-center mt-3 m2e-rq-mini-view">
+                    <?= $escaper->escapeHtml(__('Request a Quote')) ?>
+                </a>
+            </div>
+        </template>
+    </div>
+</div>
+<script>
+    function initM2eRqMiniQuote() {
+        return {
+            enabled: true,
+            open: false,
+            count: 0,
+            items: [],
+            subtotal: '',
+            qty: {},
+            cartUrl: '<?= $escaper->escapeJs($escaper->escapeUrl($cartUrl)) ?>',
+            updateUrl: '<?= $escaper->escapeJs($escaper->escapeUrl($viewModel->getUrl('cart/update'))) ?>',
+            removeUrl: '<?= $escaper->escapeJs($escaper->escapeUrl($viewModel->getUrl('cart/remove'))) ?>',
+            receive(data) {
+                const section = data && data['m2e-quote'];
+                if (!section) {
+                    return;
+                }
+                this.enabled = section.enabled !== false;
+                this.count = Number(section.count || 0);
+                this.items = section.items || [];
+                this.subtotal = section.subtotal || '';
+                this.cartUrl = section.cart_url || this.cartUrl;
+                this.qty = {};
+            },
+            toggle() {
+                this.open = !this.open;
+            },
+            close() {
+                this.open = false;
+            },
+            send(url, data) {
+                return window.m2eRq.post(url, data).finally(() => window.m2eRq.reloadSections());
+            },
+            update(item) {
+                const qty = this.qty[item.item_id];
+                if (!qty || Number(qty) <= 0) {
+                    return;
+                }
+                this.send(this.updateUrl, {['items[' + item.item_id + '][qty]']: qty});
+            },
+            remove(item) {
+                window.m2eRq.confirm('<?= $escaper->escapeJs(
+                    __('Are you sure you would like to remove this item from the quote?')
+                ) ?>').then((ok) => ok && this.send(this.removeUrl, {id: item.item_id}));
+            }
+        };
+    }
+    window.addEventListener('alpine:init', () => Alpine.data('initM2eRqMiniQuote', initM2eRqMiniQuote), {once: true});
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

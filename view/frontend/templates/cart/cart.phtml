@@ -1,0 +1,421 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Quote cart page on Hyvä (same form, fields and actions as the base template)
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Mage2Expert\RequestQuote\ViewModel\QuoteCart;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+/** @var QuoteCart $viewModel */
+$viewModel = $block->getData('view_model');
+$rows = $viewModel->getRows();
+$allowPrice = $viewModel->isPriceChangeAllowed();
+$editing = $viewModel->getEditingNumber();
+$clearData = json_encode([
+    'action' => $viewModel->getUrl('cart/clear'),
+    'data' => [
+        'confirmation' => true,
+        'confirmationMessage' => (string)__('Are you sure you want to remove all items from your quote?'),
+    ],
+]);
+$accountNote = __('An account will be created for you so you can track your quotes. Already registered?');
+$estimateNote = __('For information only. You will choose the shipping method at checkout.');
+$totals = $viewModel->getTotals();
+$grand = array_pop($totals);
+$notePlaceholder = __('Add a note for this item (optional)');
+$labelClass = 'block mb-1 text-sm font-semibold';
+?>
+<div class="m2e-rq-cart" data-estimate-url="<?= $escaper->escapeUrl($viewModel->getUrl('cart/estimate')) ?>">
+    <?php if ($editing): ?>
+        <div class="message notice mb-6">
+            <?= $escaper->escapeHtml(__('You are editing quote #%1. Submitting this quote will replace it.', $editing)) ?>
+        </div>
+    <?php endif; ?>
+    <?php if (!$rows): ?>
+        <div class="py-6 m2e-rq-empty">
+            <p class="mb-2"><?= $escaper->escapeHtml(__('You have no items in your quote cart.')) ?></p>
+            <p><?= $escaper->escapeHtml(__('Click')) ?>
+                <a class="underline" href="<?= $escaper->escapeUrl($block->getBaseUrl()) ?>">
+                    <?= $escaper->escapeHtml(__('here')) ?></a>
+                <?= $escaper->escapeHtml(__('to continue shopping.')) ?></p>
+        </div>
+    <?php else: ?>
+    <form id="m2e-rq-cart-form" class="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start m2e-rq-cart-form" method="post"
+          enctype="multipart/form-data" action="<?= $escaper->escapeUrl($viewModel->getUrl('cart/update')) ?>">
+        <?= $block->getBlockHtml('formkey') ?>
+
+        <div class="lg:col-span-2 lg:row-span-2 m2e-rq-cart-main">
+            <div class="card p-0 overflow-x-auto m2e-rq-items-wrapper">
+                <table class="w-full text-left m2e-rq-items" id="m2e-rq-items">
+                    <caption class="sr-only"><?= $escaper->escapeHtml(__('Quote Items')) ?></caption>
+                    <thead class="text-sm border-b border-container">
+                    <tr>
+                        <th class="p-3" scope="col"><?= $escaper->escapeHtml(__('Item')) ?></th>
+                        <th class="p-3 text-right" scope="col"><?= $escaper->escapeHtml(__('Price')) ?></th>
+                        <?php if ($allowPrice): ?>
+                            <th class="p-3" scope="col"><?= $escaper->escapeHtml(__('Your Price')) ?>
+                                <?php if ($viewModel->isRequestedInclTax()): ?>
+                                    <small class="font-normal">(<?= $escaper->escapeHtml(__('incl. tax')) ?>)</small>
+                                <?php endif; ?>
+                            </th>
+                        <?php endif; ?>
+                        <th class="p-3" scope="col"><?= $escaper->escapeHtml(__('Qty')) ?></th>
+                        <th class="p-3 text-right" scope="col"><?= $escaper->escapeHtml(__('Subtotal')) ?></th>
+                    </tr>
+                    </thead>
+                    <?php foreach ($rows as $row): ?>
+                        <?php
+                        $id = (int)$row['item_id'];
+                        $requestedValue = $row['requested_price'] !== null
+                            ? round((float)$row['requested_price'], 2) : '';
+                        $removeData = json_encode([
+                            'action' => $viewModel->getUrl('cart/remove'),
+                            'data' => ['id' => $id],
+                        ]);
+                        ?>
+                        <tbody class="border-b border-container m2e-rq-item" data-item-id="<?= (int)$id ?>">
+                        <tr class="align-top">
+                            <td class="p-3 min-w-56">
+                                <div class="flex gap-3">
+                                    <?php if ($row['url']): ?>
+                                        <a href="<?= $escaper->escapeUrl($row['url']) ?>" class="shrink-0" tabindex="-1">
+                                    <?php else: ?>
+                                        <span class="shrink-0">
+                                    <?php endif; ?>
+                                        <img class="w-20 h-20 object-contain"
+                                             src="<?= $escaper->escapeUrl($row['image']) ?>"
+                                             alt="<?= $escaper->escapeHtmlAttr($row['name']) ?>"
+                                             width="80" height="80" loading="lazy"/>
+                                    <?= $row['url'] ? '</a>' : '</span>' ?>
+                                    <div>
+                                        <strong class="block">
+                                            <?php if ($row['url']): ?>
+                                                <a href="<?= $escaper->escapeUrl($row['url']) ?>">
+                                                    <?= $escaper->escapeHtml($row['name']) ?></a>
+                                            <?php else: ?>
+                                                <?= $escaper->escapeHtml($row['name']) ?>
+                                            <?php endif; ?>
+                                        </strong>
+                                        <div class="text-sm text-gray-600 m2e-rq-sku">
+                                            <?= $escaper->escapeHtml(__('SKU: %1', $row['sku'])) ?></div>
+                                        <?php if ($row['options']): ?>
+                                            <dl class="mt-1 text-sm m2e-rq-options">
+                                                <?php foreach ($row['options'] as $option): ?>
+                                                    <div class="flex gap-1">
+                                                        <dt class="font-semibold">
+                                                            <?= $escaper->escapeHtml($option['label']) ?>:</dt>
+                                                        <dd><?= $escaper->escapeHtml($option['value']) ?></dd>
+                                                    </div>
+                                                <?php endforeach; ?>
+                                            </dl>
+                                        <?php endif; ?>
+                                        <?php foreach ($row['messages'] as $message): ?>
+                                            <div class="message notice mt-2 mb-0 text-sm">
+                                                <?= $escaper->escapeHtml($message) ?></div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="p-3 text-right whitespace-nowrap">
+                                <?= $escaper->escapeHtml($row['store_price_formatted']) ?>
+                            </td>
+                            <?php if ($allowPrice): ?>
+                                <td class="p-3">
+                                    <input type="number" step="any" min="0" class="form-input w-28 m2e-rq-price"
+                                           name="items[<?= (int)$id ?>][price]"
+                                           value="<?= $escaper->escapeHtmlAttr($requestedValue) ?>"
+                                           placeholder="<?= $escaper->escapeHtmlAttr(__('Optional')) ?>"
+                                           aria-label="<?= $escaper->escapeHtmlAttr(
+                                               __('Your price for %1', $row['name'])
+                                           ) ?>"/>
+                                </td>
+                            <?php endif; ?>
+                            <td class="p-3">
+                                <input type="number" min="0" step="any" class="form-input w-20 text-center qty"
+                                       name="items[<?= (int)$id ?>][qty]" required
+                                       value="<?= $escaper->escapeHtmlAttr($row['qty']) ?>"
+                                       aria-label="<?= $escaper->escapeHtmlAttr(__('Quantity of %1', $row['name'])) ?>"/>
+                            </td>
+                            <td class="p-3 text-right whitespace-nowrap font-semibold">
+                                <?= $escaper->escapeHtml($row['row_total_formatted']) ?>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="<?= $allowPrice ? 5 : 4 ?>" class="px-3 pb-3">
+                                <div class="flex flex-wrap items-end gap-3">
+                                    <div class="flex-1 min-w-56 m2e-rq-note">
+                                        <label class="sr-only" for="m2e-rq-note-<?= (int)$id ?>">
+                                            <?= $escaper->escapeHtml(__('Note for this item')) ?></label>
+                                        <textarea id="m2e-rq-note-<?= (int)$id ?>"
+                                                  name="items[<?= (int)$id ?>][note]"
+                                                  rows="<?= $row['customer_note'] !== '' ? 2 : 1 ?>"
+                                                  class="form-textarea w-full text-sm"
+                                                  placeholder="<?= $escaper->escapeHtmlAttr($notePlaceholder) ?>"
+                                        ><?= $escaper->escapeHtml($row['customer_note']) ?></textarea>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <?php if ($row['configure_url']): ?>
+                                            <a class="btn px-3 py-2 text-sm"
+                                               href="<?= $escaper->escapeUrl($row['configure_url']) ?>"
+                                               title="<?= $escaper->escapeHtmlAttr(__('Edit item parameters')) ?>">
+                                                <?= $escaper->escapeHtml(__('Edit')) ?>
+                                            </a>
+                                        <?php endif; ?>
+                                        <button type="button" class="btn px-3 py-2 text-sm m2e-rq-remove"
+                                                title="<?= $escaper->escapeHtmlAttr(__('Remove item')) ?>"
+                                                data-m2e-rq-post="<?= $escaper->escapeHtmlAttr($removeData) ?>">
+                                            <?= $escaper->escapeHtml(__('Remove item')) ?>
+                                        </button>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    <?php endforeach; ?>
+                </table>
+            </div>
+            <div class="flex flex-wrap justify-between gap-3 mt-4 m2e-rq-cart-actions">
+                <a class="btn" href="<?= $escaper->escapeUrl($block->getBaseUrl()) ?>">
+                    <?= $escaper->escapeHtml(__('Continue Shopping')) ?>
+                </a>
+                <div class="flex flex-wrap gap-3">
+                    <button type="button" class="btn m2e-rq-clear"
+                            data-m2e-rq-post="<?= $escaper->escapeHtmlAttr($clearData) ?>">
+                        <?= $escaper->escapeHtml(__('Clear Quote')) ?>
+                    </button>
+                    <button type="submit" class="btn btn-secondary m2e-rq-update" name="update" value="1">
+                        <?= $escaper->escapeHtml(__('Update Quote')) ?>
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid gap-6 mt-6 m2e-rq-details">
+                <?php if ($viewModel->isGuest()): ?>
+                    <?php $guest = $viewModel->getGuestValues(); ?>
+                    <fieldset class="card mt-0 m2e-rq-section m2e-rq-guest">
+                        <legend class="float-left w-full mb-4 text-lg font-semibold">
+                            <?= $escaper->escapeHtml(__('Your Contact Details')) ?></legend>
+                        <?php if ($viewModel->isAutoCreateAccount()): ?>
+                            <p class="clear-both mb-4 text-sm m2e-rq-section-note">
+                                <?= $escaper->escapeHtml($accountNote) ?>
+                                <a class="underline"
+                                   href="<?= $escaper->escapeUrl($block->getUrl('customer/account/login')) ?>">
+                                    <?= $escaper->escapeHtml(__('Sign in')) ?></a>
+                            </p>
+                        <?php endif; ?>
+                        <div class="clear-both grid gap-4 sm:grid-cols-2">
+                            <div class="sm:col-span-2 field required">
+                                <label class="<?= /* @noEscape */ $labelClass ?>" for="m2e-rq-guest-email">
+                                    <?= $escaper->escapeHtml(__('Email')) ?></label>
+                                <input type="email" id="m2e-rq-guest-email" name="guest[email]"
+                                       class="form-input w-full m2e-rq-submit-required"
+                                       value="<?= $escaper->escapeHtmlAttr($guest['email'] ?? '') ?>"
+                                       autocomplete="email"/>
+                            </div>
+                            <div class="field required">
+                                <label class="<?= /* @noEscape */ $labelClass ?>" for="m2e-rq-guest-firstname">
+                                    <?= $escaper->escapeHtml(__('First Name')) ?></label>
+                                <input type="text" id="m2e-rq-guest-firstname" name="guest[firstname]"
+                                       class="form-input w-full m2e-rq-submit-required"
+                                       value="<?= $escaper->escapeHtmlAttr($guest['firstname'] ?? '') ?>"
+                                       autocomplete="given-name"/>
+                            </div>
+                            <div class="field required">
+                                <label class="<?= /* @noEscape */ $labelClass ?>" for="m2e-rq-guest-lastname">
+                                    <?= $escaper->escapeHtml(__('Last Name')) ?></label>
+                                <input type="text" id="m2e-rq-guest-lastname" name="guest[lastname]"
+                                       class="form-input w-full m2e-rq-submit-required"
+                                       value="<?= $escaper->escapeHtmlAttr($guest['lastname'] ?? '') ?>"
+                                       autocomplete="family-name"/>
+                            </div>
+                            <?php foreach ($viewModel->getGuestFields() as $code => $field): ?>
+                                <?php $requiredClass = $field['required'] ? ' m2e-rq-submit-required' : ''; ?>
+                                <div class="field<?= $field['required'] ? ' required' : '' ?>">
+                                    <label class="<?= /* @noEscape */ $labelClass ?>"
+                                           for="m2e-rq-guest-<?= $escaper->escapeHtmlAttr($code) ?>">
+                                        <?= $escaper->escapeHtml($field['label']) ?></label>
+                                    <?php if ($field['type'] === 'select'): ?>
+                                        <select id="m2e-rq-guest-<?= $escaper->escapeHtmlAttr($code) ?>"
+                                                name="guest[<?= $escaper->escapeHtmlAttr($code) ?>]"
+                                                class="form-select w-full<?= /* @noEscape */ $requiredClass ?>">
+                                            <option value=""></option>
+                                            <?php foreach ($field['options'] as $option): ?>
+                                                <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
+                                                    <?= ($guest[$code] ?? '') === $option['value'] ? 'selected' : '' ?>>
+                                                    <?= $escaper->escapeHtml($option['label']) ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    <?php else: ?>
+                                        <input type="<?= $field['type'] === 'date' ? 'date' : 'text' ?>"
+                                               id="m2e-rq-guest-<?= $escaper->escapeHtmlAttr($code) ?>"
+                                               name="guest[<?= $escaper->escapeHtmlAttr($code) ?>]"
+                                               class="form-input w-full<?= /* @noEscape */ $requiredClass ?>"
+                                               value="<?= $escaper->escapeHtmlAttr($guest[$code] ?? '') ?>"/>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </fieldset>
+                <?php endif; ?>
+
+                <?php $fields = $viewModel->getFields(); ?>
+                <?php if ($fields): ?>
+                    <?php
+                    $values = $viewModel->getFieldValues();
+                    $fieldRenderer = $block->getLayout()->createBlock(Template::class);
+                    ?>
+                    <fieldset class="card mt-0 m2e-rq-section m2e-rq-fields">
+                        <legend class="float-left w-full mb-4 text-lg font-semibold">
+                            <?= $escaper->escapeHtml(__('Additional Information')) ?></legend>
+                        <div class="clear-both grid gap-4 sm:grid-cols-2">
+                            <?php foreach ($fields as $field): ?>
+                                <?= /* @noEscape */ $fieldRenderer
+                                    ->setTemplate('Mage2Expert_RequestQuote::cart/field.phtml')
+                                    ->setData('field', $field)
+                                    ->setData('store_id', (int)$viewModel->getQuote()->getStoreId())
+                                    ->setData('value', $values[$field->getData('code')] ?? null)
+                                    ->toHtml() ?>
+                            <?php endforeach; ?>
+                        </div>
+                    </fieldset>
+                <?php endif; ?>
+
+                <fieldset class="card mt-0 m2e-rq-section m2e-rq-remarks">
+                    <legend class="float-left w-full mb-4 text-lg font-semibold">
+                        <?= $escaper->escapeHtml(__('Remarks')) ?></legend>
+                    <div class="clear-both field">
+                        <label class="<?= /* @noEscape */ $labelClass ?>" for="m2e-rq-remarks">
+                            <?= $escaper->escapeHtml(__('Message to the store')) ?></label>
+                        <textarea id="m2e-rq-remarks" name="remarks" rows="4" class="form-textarea w-full"
+                                  placeholder="<?= $escaper->escapeHtmlAttr(__('Anything else we should know?')) ?>"
+                        ><?= $escaper->escapeHtml($viewModel->getRemarks()) ?></textarea>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+        <div class="card lg:sticky lg:top-4 m2e-rq-summary">
+            <h2 class="mb-4 text-xl font-semibold"><?= $escaper->escapeHtml(__('Summary')) ?></h2>
+            <?php if ($viewModel->isEstimateEnabled()): ?>
+                <details class="mb-4 border-b border-container pb-4 m2e-rq-estimate" open>
+                    <summary class="font-semibold cursor-pointer">
+                        <?= $escaper->escapeHtml(__('Estimate Shipping')) ?></summary>
+                    <div class="grid gap-3 mt-3">
+                        <div>
+                            <label class="<?= /* @noEscape */ $labelClass ?>" for="m2e-rq-est-country">
+                                <?= $escaper->escapeHtml(__('Country')) ?></label>
+                            <select id="m2e-rq-est-country" class="form-select w-full m2e-rq-est-country">
+                                <?php foreach ($viewModel->getCountries() as $country): ?>
+                                    <option value="<?= $escaper->escapeHtmlAttr($country['value']) ?>">
+                                        <?= $escaper->escapeHtml($country['label']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="<?= /* @noEscape */ $labelClass ?>" for="m2e-rq-est-region">
+                                <?= $escaper->escapeHtml(__('State/Province')) ?></label>
+                            <input type="text" id="m2e-rq-est-region" class="form-input w-full m2e-rq-est-region"/>
+                        </div>
+                        <div>
+                            <label class="<?= /* @noEscape */ $labelClass ?>" for="m2e-rq-est-postcode">
+                                <?= $escaper->escapeHtml(__('Zip/Postal Code')) ?></label>
+                            <input type="text" id="m2e-rq-est-postcode" class="form-input w-full m2e-rq-est-postcode"/>
+                        </div>
+                        <button type="button" class="btn btn-secondary justify-center m2e-rq-est-button">
+                            <?= $escaper->escapeHtml(__('Get Estimate')) ?></button>
+                        <div class="text-sm m2e-rq-est-result" aria-live="polite"></div>
+                        <p class="text-xs text-gray-600"><?= $escaper->escapeHtml($estimateNote) ?></p>
+                    </div>
+                </details>
+            <?php endif; ?>
+            <table class="w-full mb-4 m2e-rq-totals">
+                <caption class="sr-only"><?= $escaper->escapeHtml(__('Quote Totals')) ?></caption>
+                <tbody>
+                <?php foreach ($totals as $total): ?>
+                    <tr class="border-b border-container">
+                        <th class="py-2 font-normal text-left" scope="row">
+                            <?= $escaper->escapeHtml($total['label']) ?></th>
+                        <td class="py-2 text-right"><?= $escaper->escapeHtml($total['value']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if ($grand): ?>
+                    <tr>
+                        <th class="pt-3 text-lg text-left" scope="row"><?= $escaper->escapeHtml($grand['label']) ?></th>
+                        <td class="pt-3 text-lg font-semibold text-right"><?= $escaper->escapeHtml($grand['value']) ?></td>
+                    </tr>
+                <?php endif; ?>
+                </tbody>
+            </table>
+            <button type="submit" class="btn btn-primary w-full justify-center m2e-rq-submit" name="submit_quote"
+                    value="1" formaction="<?= $escaper->escapeUrl($viewModel->getUrl('cart/submit')) ?>">
+                <?= $escaper->escapeHtml(__('Submit Quote Request')) ?>
+            </button>
+            <p class="mt-3 text-sm text-center text-gray-600 m2e-rq-submit-note">
+                <?= $escaper->escapeHtml(__('We will review your request and reply by email.')) ?>
+            </p>
+        </div>
+    </form>
+    <script>
+        (() => {
+            const root = document.querySelector('.m2e-rq-cart');
+            const form = root.querySelector('#m2e-rq-cart-form');
+            if (!form) {
+                return;
+            }
+            // Required contact details and custom fields are only enforced when the quote is submitted
+            form.addEventListener('click', (event) => {
+                const button = event.target.closest('button[type=submit]');
+                if (!button) {
+                    return;
+                }
+                const submitting = button.classList.contains('m2e-rq-submit');
+                form.querySelectorAll('.m2e-rq-submit-required').forEach((field) => {
+                    field.required = submitting;
+                    if (submitting) {
+                        field.setAttribute('aria-required', 'true');
+                    } else {
+                        field.removeAttribute('aria-required');
+                    }
+                });
+            });
+            const estimate = root.querySelector('.m2e-rq-est-button');
+            if (estimate) {
+                estimate.addEventListener('click', () => {
+                    const result = root.querySelector('.m2e-rq-est-result');
+                    window.m2eRq.post(root.dataset.estimateUrl, {
+                        country_id: root.querySelector('.m2e-rq-est-country').value,
+                        region: root.querySelector('.m2e-rq-est-region').value,
+                        postcode: root.querySelector('.m2e-rq-est-postcode').value
+                    }).then((response) => {
+                        result.replaceChildren();
+                        if (!response.rates || !response.rates.length) {
+                            result.textContent = '<?= $escaper->escapeJs(
+                                __('Sorry, no shipping quotes are available for this address.')
+                            ) ?>';
+                            return;
+                        }
+                        const list = document.createElement('ul');
+                        list.className = 'grid gap-1 m2e-rq-est-rates';
+                        response.rates.forEach((rate) => {
+                            const li = document.createElement('li');
+                            li.textContent = rate.carrier + ' - ' + rate.method + ': ' + rate.price;
+                            list.appendChild(li);
+                        });
+                        result.appendChild(list);
+                    });
+                });
+            }
+        })();
+    </script>
+    <?php $hyvaCsp->registerInlineScript() ?>
+    <?php endif; ?>
+</div>

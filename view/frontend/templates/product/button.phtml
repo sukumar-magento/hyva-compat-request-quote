@@ -1,0 +1,74 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * "Add to Quote" / "Update Quote" button on the Hyvä product page (posts the product form like the base widget)
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Catalog\Block\Product\View;
+use Magento\Framework\Escaper;
+use Mage2Expert\RequestQuote\ViewModel\AddToQuote;
+
+/** @var View $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+/** @var AddToQuote $viewModel */
+$viewModel = $block->getData('view_model');
+$product = $block->getProduct();
+if (!$product || !$viewModel->isProductButtonVisible($product)) {
+    return;
+}
+if ($block->getData('unsalable_only') && $product->isSaleable()) {
+    return;
+}
+$itemId = $viewModel->getConfigureItemId();
+$label = $itemId ? __('Update Quote') : $viewModel->getLabel();
+$config = $viewModel->getJsConfig() + ['productId' => (int)$product->getId(), 'itemId' => $itemId];
+?>
+<button type="button" class="btn btn-secondary m2e-rq-add-to-quote" title="<?= $escaper->escapeHtmlAttr($label) ?>"
+        data-m2e-rq-add="<?= $escaper->escapeHtmlAttr(json_encode($config)) ?>"<?= $itemId ? ' data-m2e-rq-update="1"' : '' ?>>
+    <?= $escaper->escapeHtml($label) ?>
+</button>
+<script>
+    (() => {
+        if (window.m2eRqAddInit) {
+            return;
+        }
+        window.m2eRqAddInit = true;
+        document.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-m2e-rq-add]');
+            if (!button || !window.m2eRq) {
+                return;
+            }
+            event.preventDefault();
+            const options = JSON.parse(button.dataset.m2eRqAdd);
+            const form = document.getElementById('product_addtocart_form') || button.closest('form');
+            if (form && !form.reportValidity()) {
+                return;
+            }
+            const data = form ? new FormData(form) : new FormData();
+            data.set('product', options.productId);
+            if (options.itemId) {
+                data.set('m2e_rq_item_id', options.itemId);
+            }
+            window.m2eRq.post(options.addUrl, data).then((response) => {
+                window.m2eRq.reloadSections();
+                if (response.redirect) {
+                    window.location.href = response.redirect;
+                } else if (response.success && options.itemId) {
+                    window.location.href = response.cart_url;
+                }
+            }).catch(window.m2eRq.reloadSections);
+        });
+        // Configuring a quote item: only "Update Quote" (as the base module does on Luma)
+        if (document.querySelector('[data-m2e-rq-update]')) {
+            const cartButton = document.getElementById('product-addtocart-button');
+            if (cartButton) {
+                cartButton.remove();
+            }
+        }
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

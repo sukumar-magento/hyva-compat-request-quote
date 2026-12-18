@@ -1,0 +1,291 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Request A Quote on Hyvä, every page: "Add to Quote" in product lists, Hide Price flags, the price request
+ * popup and the post links / confirmations of the quote pages (replaces the base RequireJS widgets)
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Mage2Expert\RequestQuote\ViewModel\AddToQuote;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+/** @var AddToQuote $viewModel */
+$viewModel = $block->getData('view_model');
+if (!$viewModel->isEnabled()) {
+    return;
+}
+$config = $viewModel->getJsConfig();
+$hidePrice = $viewModel->isHidePriceEnabled();
+?>
+<dialog class="m2e-rq-dialog w-full max-w-md p-6 rounded-lg shadow-xl" data-role="m2e-rq-confirm"
+        aria-labelledby="m2e-rq-confirm-text">
+    <p class="mb-6 m2e-rq-confirm-text" id="m2e-rq-confirm-text"></p>
+    <div class="flex flex-wrap justify-end gap-3">
+        <button type="button" class="btn" data-role="m2e-rq-confirm-cancel">
+            <?= $escaper->escapeHtml(__('Cancel')) ?>
+        </button>
+        <button type="button" class="btn btn-primary" data-role="m2e-rq-confirm-ok">
+            <?= $escaper->escapeHtml(__('OK')) ?>
+        </button>
+    </div>
+</dialog>
+<?php if ($hidePrice): ?>
+    <dialog class="m2e-rq-dialog m2e-rq-price-request w-full max-w-lg p-6 rounded-lg shadow-xl"
+            data-role="m2e-rq-price-request" aria-labelledby="m2e-rq-pr-title"
+            data-url="<?= $escaper->escapeUrl($viewModel->getUrl('price/request')) ?>">
+        <div class="flex items-start justify-between gap-4 mb-4">
+            <h2 class="text-xl font-semibold" id="m2e-rq-pr-title"><?= $escaper->escapeHtml(__('Get a Quote')) ?></h2>
+            <button type="button" class="p-1 -m-1 text-gray-500 hover:text-black" data-role="m2e-rq-pr-close"
+                    aria-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24"
+                     stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        <p class="mb-4 m2e-rq-pr-intro">
+            <?= $escaper->escapeHtml(__('Leave your contact details and we will send you the price of')) ?>
+            <strong class="m2e-rq-pr-product"></strong>.</p>
+        <div class="m2e-rq-pr-message" role="status" aria-live="polite"></div>
+        <form class="grid gap-4 m2e-rq-pr-form" novalidate>
+            <input type="hidden" name="product_id" value=""/>
+            <div class="field required">
+                <label class="label" for="m2e-rq-pr-name"><?= $escaper->escapeHtml(__('Name')) ?></label>
+                <input type="text" id="m2e-rq-pr-name" name="name" class="form-input w-full" required
+                       autocomplete="name"/>
+            </div>
+            <div class="field required">
+                <label class="label" for="m2e-rq-pr-email"><?= $escaper->escapeHtml(__('Email')) ?></label>
+                <input type="email" id="m2e-rq-pr-email" name="email" class="form-input w-full" required
+                       autocomplete="email"/>
+            </div>
+            <div class="field">
+                <label class="label" for="m2e-rq-pr-phone"><?= $escaper->escapeHtml(__('Phone')) ?></label>
+                <input type="tel" id="m2e-rq-pr-phone" name="phone" class="form-input w-full" autocomplete="tel"/>
+            </div>
+            <div class="field">
+                <label class="label" for="m2e-rq-pr-comment"><?= $escaper->escapeHtml(__('Comment')) ?></label>
+                <textarea id="m2e-rq-pr-comment" name="comment" rows="4" class="form-textarea w-full"></textarea>
+            </div>
+            <div class="flex justify-end">
+                <button type="submit" class="btn btn-primary"><?= $escaper->escapeHtml(__('Send Request')) ?></button>
+            </div>
+        </form>
+    </dialog>
+<?php endif; ?>
+<script>
+    (() => {
+        if (window.m2eRq) {
+            return;
+        }
+        const config = <?= /* @noEscape */ json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        const reloadSections = () => window.dispatchEvent(new CustomEvent('reload-customer-section-data'));
+        const loading = (on) => document.body.classList.toggle('m2e-rq-loading', on);
+
+        /** Confirmation dialog (replaces Magento_Ui/js/modal/confirm) */
+        const confirmBox = document.querySelector('[data-role="m2e-rq-confirm"]');
+        const confirmDialog = (message) => new Promise((resolve) => {
+            confirmBox.querySelector('.m2e-rq-confirm-text').textContent = message;
+            const ok = confirmBox.querySelector('[data-role="m2e-rq-confirm-ok"]');
+            const cancel = confirmBox.querySelector('[data-role="m2e-rq-confirm-cancel"]');
+            const done = (value) => {
+                ok.onclick = cancel.onclick = confirmBox.onclose = null;
+                if (confirmBox.open) {
+                    confirmBox.close();
+                }
+                resolve(value);
+            };
+            ok.onclick = () => done(true);
+            cancel.onclick = () => done(false);
+            confirmBox.onclose = () => done(false);
+            confirmBox.showModal();
+            ok.focus();
+        });
+
+        /** POST a request and return the JSON response */
+        const post = (url, body) => {
+            if (!(body instanceof FormData)) {
+                const data = new FormData();
+                Object.entries(body || {}).forEach(([key, value]) => data.append(key, value));
+                body = data;
+            }
+            body.set('form_key', hyva.getFormKey());
+            body.set('isAjax', '1');
+            loading(true);
+            return fetch(url, {
+                method: 'POST',
+                body,
+                headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+            }).then((res) => res.json()).finally(() => loading(false));
+        };
+
+        /** Links and buttons with data-m2e-rq-post='{"action": "...", "data": {...}}' (Luma data-post) */
+        document.addEventListener('click', (event) => {
+            const link = event.target.closest('[data-m2e-rq-post]');
+            if (!link) {
+                return;
+            }
+            event.preventDefault();
+            let params;
+            try {
+                params = JSON.parse(link.dataset.m2eRqPost);
+            } catch (e) {
+                return;
+            }
+            const data = Object.assign({}, params.data || {});
+            const message = data.confirmation ? data.confirmationMessage : '';
+            delete data.confirmation;
+            delete data.confirmationMessage;
+            (message ? confirmDialog(message) : Promise.resolve(true)).then((ok) => {
+                if (ok) {
+                    hyva.postForm({action: params.action, data});
+                }
+            });
+        });
+
+        /** Product lists: "Add to Quote" buttons and the Hide Price flags (base markers) */
+        const ITEM = 'form.product-item, .product-item, .product-item-info, li.item';
+        const addFromList = (item, data) => {
+            const form = item.tagName === 'FORM' ? item : item.querySelector('form');
+            const params = form ? new FormData(form) : new FormData();
+            const hasOptions = [...params.keys()].some((name) => /^(super_attribute|bundle_option|super_group|options)/
+                .test(name));
+            if (data.required && !hasOptions) {
+                window.location.href = data.url;
+                return;
+            }
+            ['form_key', 'product', 'uenc'].forEach((name) => params.delete(name));
+            params.set('product', data.id);
+            params.set('m2e_source', 'list');
+            post(config.addUrl, params).then((response) => {
+                reloadSections();
+                if (response.redirect) {
+                    window.location.href = response.redirect;
+                }
+            }).catch(reloadSections);
+        };
+        const hide = (el) => el && el.classList.add('hidden');
+        const process = (marker) => {
+            if (marker.dataset.m2eRqDone) {
+                return;
+            }
+            marker.dataset.m2eRqDone = '1';
+            let data = null;
+            try {
+                data = JSON.parse(marker.dataset.m2eRq || 'null');
+            } catch (e) {
+                data = null;
+            }
+            if (!data) {
+                return;
+            }
+            const productForm = marker.closest('#product_addtocart_form') ||
+                (marker.closest('.product-info-main') && document.querySelector('#product_addtocart_form'));
+            if (productForm && !marker.closest(ITEM)) {
+                // Product page: Hide Price flags
+                if (data.cart) {
+                    hide(document.querySelector('#product-addtocart-button'));
+                }
+                if (data.wishlist) {
+                    document.querySelectorAll('.product-info-main [data-addto="wishlist"], #product-addtowishlist-button')
+                        .forEach(hide);
+                }
+                if (data.compare) {
+                    document.querySelectorAll('.product-info-main [data-addto="compare"], #product-addtocompare-button')
+                        .forEach(hide);
+                }
+                return;
+            }
+            const item = marker.closest(ITEM) || marker.parentElement;
+            if (data.cart) {
+                item.querySelectorAll('[data-addto="cart"], .action.tocart').forEach(hide);
+                item.classList.add('m2e-rq-no-cart');
+            }
+            if (data.wishlist) {
+                item.querySelectorAll('[data-addto="wishlist"], .action.towishlist').forEach(hide);
+            }
+            if (data.compare) {
+                item.querySelectorAll('[data-addto="compare"], .action.tocompare').forEach(hide);
+            }
+            if (data.quote && !item.querySelector('.m2e-rq-list-btn')) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-secondary text-sm m2e-rq-list-btn';
+                button.textContent = config.label;
+                const cartButton = item.querySelector('[data-addto="cart"]');
+                if (cartButton) {
+                    cartButton.insertAdjacentElement('afterend', button);
+                } else {
+                    (item.querySelector('.product-info') || item).appendChild(button);
+                }
+                button.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    addFromList(item, data);
+                });
+            }
+        };
+        const scan = (root) => {
+            if (root.matches && root.matches('.m2e-rq-marker')) {
+                process(root);
+            } else if (root.querySelectorAll) {
+                root.querySelectorAll('.m2e-rq-marker').forEach(process);
+            }
+        };
+        scan(document);
+        new MutationObserver((mutations) => mutations.forEach((mutation) => mutation.addedNodes.forEach((node) => {
+            if (node.nodeType === 1) {
+                scan(node);
+            }
+        }))).observe(document.body, {childList: true, subtree: true});
+
+        <?php if ($hidePrice): ?>
+        /** Hide Price: "Get a Quote" price request popup */
+        const box = document.querySelector('[data-role="m2e-rq-price-request"]');
+        const form = box.querySelector('form');
+        const message = box.querySelector('.m2e-rq-pr-message');
+        document.addEventListener('click', (event) => {
+            const link = event.target.closest('[data-m2e-rq-price-request]');
+            if (!link) {
+                return;
+            }
+            event.preventDefault();
+            let data = {};
+            try {
+                data = JSON.parse(link.getAttribute('data-m2e-rq-price-request') || '{}');
+            } catch (e) {
+                data = {};
+            }
+            form.elements.product_id.value = data.productId || '';
+            box.querySelector('.m2e-rq-pr-product').textContent = data.name || '';
+            message.replaceChildren();
+            message.className = 'm2e-rq-pr-message';
+            form.classList.remove('hidden');
+            box.showModal();
+        });
+        box.querySelector('[data-role="m2e-rq-pr-close"]').addEventListener('click', () => box.close());
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            if (!form.reportValidity()) {
+                return;
+            }
+            post(box.dataset.url, new FormData(form)).then((response) => {
+                message.textContent = response.message || '';
+                message.className = 'm2e-rq-pr-message message mb-4 ' + (response.success ? 'success' : 'error');
+                if (response.success) {
+                    form.reset();
+                    form.classList.add('hidden');
+                }
+            });
+        });
+        <?php endif; ?>
+
+        window.m2eRq = {config, post, confirm: confirmDialog, reloadSections};
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

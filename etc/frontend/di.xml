@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- On Hyvä store views, templates in this module replace Mage2Expert_RequestQuote's templates -->
+    <type name="Hyva\CompatModuleFallback\Model\CompatModuleRegistry">
+        <arguments>
+            <argument name="compatModules" xsi:type="array">
+                <item name="mage2expert-request-quote" xsi:type="array">
+                    <item name="original_module" xsi:type="string">Mage2Expert_RequestQuote</item>
+                    <item name="compat_module" xsi:type="string">Mage2Expert_HyvaCompatRequestQuote</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- Hyvä list items: the base module's list marker ("Add to Quote" button, hidden cart/wishlist/compare) -->
+    <type name="Magento\Catalog\Block\Product\AbstractProduct">
+        <plugin name="m2e_hyva_rq_list_item_marker" type="Mage2Expert\HyvaCompatRequestQuote\Plugin\ListItemMarkerPlugin"
+                sortOrder="100"/>
+    </type>
+    <!-- Hyvä product page price block: the base module's Hide Price output -->
+    <type name="Magento\Catalog\Block\Product\Price">
+        <plugin name="m2e_hyva_rq_product_price_hide" type="Mage2Expert\HyvaCompatRequestQuote\Plugin\ProductPriceHidePlugin"/>
+    </type>
+</config>
